@@ -1,0 +1,49 @@
+name: Reusable AI PR review
+
+on:
+  workflow_call:
+    secrets:
+      LLM_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: target
+
+      - uses: actions/checkout@v4
+        with:
+          repository: deutche042-ctrl/ai-pr-bot
+          path: .bot
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies (best effort)
+        working-directory: target
+        continue-on-error: true
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          fi
+
+      - name: Review
+        working-directory: target
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://api.river.ai/v1' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash-1017' }}
+          LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'high' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node "${{ github.workspace }}/.bot/scripts/review.mjs"
