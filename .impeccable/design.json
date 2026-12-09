@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T00:00:00Z",
+  "title": "Design System: AI PR Reviewer Admin",
+  "extensions": {
+    "colorMeta": {
+      "forest-ink": {
+        "role": "primary",
+        "displayName": "Forest Ink",
+        "canonical": "#1f4b3b",
+        "tonalRamp": ["#10251d", "#16372c", "#1f4b3b", "#2f6650", "#4a8168", "#78a28c", "#b3cbbb", "#e3ebe4"]
+      },
+      "copper-alert": {
+        "role": "secondary",
+        "displayName": "Copper Alert",
+        "canonical": "#a35d32",
+        "tonalRamp": ["#3a1e10", "#5a2d18", "#7d4023", "#a35d32", "#c17b4d", "#d89d75", "#efc9ac", "#f3e4d8"]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "#f4f1e8",
+        "tonalRamp": ["#28251e", "#514b3e", "#7e7664", "#aba18c", "#c9c1ae", "#ddd7c9", "#ebe7dd", "#f4f1e8"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ledger Ink",
+        "canonical": "#20241f",
+        "tonalRamp": ["#10120f", "#20241f", "#353a33", "#50564d", "#6f756b", "#92978d", "#bcc0b8", "#e5e6e2"]
+      },
+      "alert-clay": {
+        "role": "semantic",
+        "displayName": "Alert Clay",
+        "canonical": "#8f2f2b",
+        "tonalRamp": ["#35100f", "#5a1b18", "#772420", "#8f2f2b", "#b3544e", "#ce837e", "#e8bbb7", "#f5dfdc"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Ledger Display",
+        "purpose": "Page titles and the login statement."
+      },
+      "body": {
+        "displayName": "Operations Body",
+        "purpose": "Explanatory copy, labels, and settings guidance."
+      },
+      "mono": {
+        "displayName": "Technical Mono",
+        "purpose": "Model IDs, endpoints, job identifiers, and provider errors."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet-ambient",
+        "value": "0 18px 50px rgba(40, 34, 22, .10)",
+        "purpose": "Lifts the single settings sheet without turning side sections into cards."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "160ms ease",
+        "purpose": "Input, button, border, and focus state changes."
+      }
+    ],
+    "breakpoints": [
+      { "name": "dashboard-stack", "value": "900px" },
+      { "name": "mobile", "value": "720px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single primary action inside the settings sheet.",
+      "html": "<button class=\"ds-btn-primary\">Save settings</button>",
+      "css": ".ds-btn-primary { min-height: 40px; border: 1px solid transparent; border-radius: 9px; padding: 9px 15px; color: #fff; background: #1f4b3b; font: 650 15px/1.5 'Aptos', 'Segoe UI', sans-serif; cursor: pointer; transition: background 160ms ease, transform 160ms ease; } .ds-btn-primary:hover { background: #16372c; } .ds-btn-primary:focus-visible { outline: 3px solid rgba(31,75,59,.45); outline-offset: 3px; } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Connection testing and other reversible secondary actions.",
+      "html": "<button class=\"ds-btn-secondary\">Test connection</button>",
+      "css": ".ds-btn-secondary { min-height: 40px; border: 1px solid #1f4b3b; border-radius: 9px; padding: 9px 15px; color: #1f4b3b; background: transparent; font: 650 15px/1.5 'Aptos', 'Segoe UI', sans-serif; cursor: pointer; transition: background 160ms ease, transform 160ms ease; } .ds-btn-secondary:hover { background: #e3ebe4; } .ds-btn-secondary:focus-visible { outline: 3px solid rgba(31,75,59,.45); outline-offset: 3px; }"
+    },
+    {
+      "name": "Settings Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Shared text, URL, select, and textarea field treatment.",
+      "html": "<label class=\"ds-field\"><span>Model ID</span><input class=\"ds-input\" value=\"deepseek-ai/DeepSeek-V4.1-Flash-1017\"></label>",
+      "css": ".ds-field { display: grid; gap: 7px; color: #20241f; font: 15px/1.5 'Aptos', 'Segoe UI', sans-serif; } .ds-field > span { font-size: 12px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; } .ds-input { width: 100%; min-height: 44px; border: 1px solid #b9b1a0; border-radius: 9px; padding: 10px 12px; color: #20241f; background: #fffefb; font: 12px/1.5 'Cascadia Code', Consolas, monospace; outline: none; transition: border-color 160ms ease, box-shadow 160ms ease; } .ds-input:hover { border-color: #928b7c; } .ds-input:focus { border-color: #1f4b3b; box-shadow: 0 0 0 3px rgba(31,75,59,.14); }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "button-secondary",
+      "description": "Semantic queue or runtime status with a text label.",
+      "html": "<span class=\"ds-chip\"><span class=\"ds-chip-dot\"></span>Worker ready</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 8px; color: #5a6059; font: 13px/1.5 'Aptos', 'Segoe UI', sans-serif; } .ds-chip-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f6a4f; box-shadow: 0 0 0 4px rgba(47,106,79,.13); }"
+    },
+    {
+      "name": "Settings Sheet",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "The dominant ruled surface containing the complete runtime form.",
+      "html": "<section class=\"ds-sheet\"><h2>Model configuration</h2><p>Update the provider endpoint, model, and review policy.</p></section>",
+      "css": ".ds-sheet { padding: 28px; color: #20241f; background: #fbfaf5; border: 1px solid #d7d1c3; border-radius: 12px; box-shadow: 0 18px 50px rgba(40,34,22,.10); font: 15px/1.5 'Aptos', 'Segoe UI', sans-serif; } .ds-sheet h2 { margin: 0 0 6px; font-size: 1.08rem; letter-spacing: -.015em; } .ds-sheet p { max-width: 64ch; margin: 0; color: #5a6059; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Maintenance Ledger",
+    "overview": "The admin surface behaves like a carefully maintained operations ledger: warm paper, dark ink, ruled sections, and a narrow status rail. It avoids the generic dashboard card grid because the operator is not browsing metrics; they are checking a live configuration and changing it with care. The interface is calm but not soft. Forest green carries primary actions and healthy state. Copper is reserved for attention and pending work.",
+    "keyCharacteristics": [
+      "One dominant settings sheet with a separate live-status rail.",
+      "Warm paper surfaces, forest primary, copper attention, and hairline rules.",
+      "Compact system typography with monospace reserved for IDs and endpoints.",
+      "Familiar form controls and explicit success/error feedback."
+    ],
+    "rules": [
+      {
+        "name": "The One Sheet Rule",
+        "body": "The settings form is the only lifted surface; side sections are ruled, not carded.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Write-Only Key Rule",
+        "body": "Provider credentials are never rendered back into the DOM or visible text.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do keep the settings sheet as the dominant visual object.",
+      "Do reserve Forest Ink for primary action, focus, and healthy state.",
+      "Do use monospace only for identifiers, endpoints, and errors."
+    ],
+    "donts": [
+      "Don't turn sections into a grid of equal cards.",
+      "Don't expose provider keys anywhere in the DOM or rendered text.",
+      "Don't add decorative gradients, glass, or animated page entrances."
+    ]
+  }
+}
