@@ -1,0 +1,14 @@
+{
+  "name": "ai-pr-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check worker/src/index.js && node --check worker/src/triggers.js",
+    "test": "node --test worker/test/*.test.mjs",
+    "deploy": "wrangler deploy --keep-vars"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}
+
