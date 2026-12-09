@@ -6,6 +6,7 @@ import {
 } from "./auth.js";
 import {
   getAdminSnapshot,
+  saveRepoPolicy,
   saveRuntimeConfig,
   testModelConnection,
 } from "./config.js";
@@ -30,8 +31,15 @@ export async function handleAdminRequest(request, env, url) {
       return htmlResponse(renderLoginPage());
     }
     const snapshot = await getAdminSnapshot(env);
-    const notice = url.searchParams.get("saved")
-      ? { kind: "success", text: "Runtime settings saved. New reviews will use them." }
+    const saved = url.searchParams.get("saved");
+    const notice = saved
+      ? {
+          kind: "success",
+          text:
+            saved === "repos"
+              ? "Repository review policy saved."
+              : "Runtime settings saved. New reviews will use them.",
+        }
       : url.searchParams.get("error")
         ? { kind: "error", text: url.searchParams.get("error").slice(0, 300) }
         : null;
@@ -89,6 +97,25 @@ export async function handleAdminRequest(request, env, url) {
     }
   }
 
+  if (path === "/repos/policy" && request.method === "POST") {
+    if (!(await isAuthenticated(request, env))) return redirect("/login");
+    if (!(await isSameOrigin(request, url))) return new Response("Forbidden\n", { status: 403 });
+
+    const form = await readForm(request);
+    if (!form) return new Response("Bad request\n", { status: 400 });
+
+    try {
+      await saveRepoPolicy(env, {
+        repo: form.get("repo") || "",
+        reviewEnabled: form.get("reviewEnabled") === "1",
+        autoReview: form.get("autoReview") === "1",
+      });
+      return redirect("/?saved=repos");
+    } catch (error) {
+      return redirect(`/?error=${encodeURIComponent(error.message || "Could not save repository policy.")}`);
+    }
+  }
+
   if (path === "/admin/test" && request.method === "POST") {
     if (!(await isAuthenticated(request, env))) return jsonResponse({ error: "Unauthorized" }, 401);
     if (!(await isSameOrigin(request, url))) return jsonResponse({ error: "Forbidden" }, 403);
@@ -102,7 +129,7 @@ export async function handleAdminRequest(request, env, url) {
     }
   }
 
-  if (path === "/" || path === "/login" || path === "/settings") {
+  if (path === "/" || path === "/login" || path === "/settings" || path === "/repos/policy") {
     return new Response("Method not allowed\n", { status: 405 });
   }
 
@@ -256,17 +283,7 @@ function renderDashboard(snapshot, origin, notice) {
             </div>
           </div>
 
-          <div class="form-section">
-            <div class="form-section-heading">
-              <h3>Review policy</h3>
-              <p>Leave the list empty for manual-only reviews.</p>
-            </div>
-            <label class="field field-wide">
-              <span class="field-label">Auto-review repositories</span>
-              <textarea class="input textarea mono" name="autoReviewRepos" rows="4" spellcheck="false">${escapeHtml(snapshot.autoReviewRepos)}</textarea>
-              <span class="field-help">Comma-separated owner/repo names. Add a repository only when you want new PRs reviewed automatically.</span>
-            </label>
-          </div>
+          <input type="hidden" name="autoReviewRepos" value="${escapeHtml(snapshot.autoReviewRepos)}">
 
           <div class="form-actions">
             <button class="button button-primary" type="submit">Save settings</button>
@@ -278,10 +295,10 @@ function renderDashboard(snapshot, origin, notice) {
 
       <aside class="status-rail" aria-label="Reviewer status">
         <section class="rail-section">
-          <h2>Review policy</h2>
+          <h2>Repository policy</h2>
           <div class="policy-line">
-            <span class="policy-state">${snapshot.autoReviewRepos ? "Selective auto-review" : "Manual only"}</span>
-            <span class="muted">${snapshot.autoReviewRepos ? "Allowlisted repositories" : "Request or mention the bot"}</span>
+            <span class="policy-state">${snapshot.repoSummary.autoReview} auto-reviewing</span>
+            <span class="muted">${snapshot.repoSummary.reviewsEnabled} of ${snapshot.repoSummary.total} connected repositories enabled</span>
           </div>
         </section>
 
@@ -304,6 +321,21 @@ function renderDashboard(snapshot, origin, notice) {
         </section>
       </aside>
     </div>
+
+    <section class="repo-sheet" aria-labelledby="repos-title">
+      <div class="repo-sheet-heading">
+        <div>
+          <h2 id="repos-title">Connected repositories</h2>
+          <p>Turn reviews off completely, or let a new pull request start a review automatically.</p>
+        </div>
+        <span class="repo-count">${snapshot.repoSummary.total} repositories</span>
+      </div>
+      ${
+        snapshot.repositoryError
+          ? `<div class="notice notice-error repo-notice" role="alert">${escapeHtml(snapshot.repositoryError)}</div>`
+          : renderRepositories(snapshot.repositories)
+      }
+    </section>
   </main>
 
   <script>
@@ -347,6 +379,19 @@ function renderDashboard(snapshot, origin, notice) {
           button.textContent = "Test connection";
         }
       });
+
+      document.querySelectorAll(".repo-policy-form").forEach((repoForm) => {
+        const reviews = repoForm.querySelector('input[name="reviewEnabled"]');
+        const auto = repoForm.querySelector('input[name="autoReview"]');
+        if (!reviews || !auto) return;
+
+        const sync = () => {
+          auto.disabled = !reviews.checked;
+          if (!reviews.checked) auto.checked = false;
+        };
+        reviews.addEventListener("change", sync);
+        sync();
+      });
     })();
   </script>
 </body>
@@ -374,6 +419,49 @@ function renderJobs(jobs) {
           </div>
           ${error ? `<details class="job-error"><summary>Last error</summary><code>${escapeHtml(error.slice(0, 300))}</code></details>` : ""}
         </article>`;
+      })
+      .join("")}
+  </div>`;
+}
+
+function renderRepositories(repositories) {
+  if (!repositories.length) {
+    return `<div class="empty-state"><strong>No connected repositories found.</strong><span>Install the GitHub App on repositories, or set its repository access to all repositories.</span></div>`;
+  }
+
+  return `<div class="repo-list">
+    ${repositories
+      .map((repo) => {
+        const meta = [
+          repo.private ? "Private" : "Public",
+          repo.archived ? "Archived" : "",
+          repo.updatedAt ? `Updated ${repo.updatedAt.slice(0, 10)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const href = String(repo.htmlUrl || "").startsWith("https://github.com/")
+          ? repo.htmlUrl
+          : "#";
+        return `<form method="post" action="/repos/policy" class="repo-row repo-policy-form">
+          <input type="hidden" name="repo" value="${escapeHtml(repo.fullName)}">
+          <div class="repo-identity">
+            <a class="repo-name" href="${escapeHtml(href)}" target="_blank" rel="noreferrer">${escapeHtml(repo.fullName)}</a>
+            <span class="repo-meta">${escapeHtml(meta)}</span>
+          </div>
+          <div class="repo-controls">
+            <label class="switch">
+              <input type="checkbox" name="reviewEnabled" value="1" ${repo.reviewEnabled ? "checked" : ""}>
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Reviews enabled</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" name="autoReview" value="1" ${repo.autoReview ? "checked" : ""} ${repo.reviewEnabled ? "" : "disabled"}>
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Auto review</span>
+            </label>
+            <button class="button button-secondary button-small" type="submit">Save</button>
+          </div>
+        </form>`;
       })
       .join("")}
   </div>`;
@@ -669,12 +757,60 @@ function baseStyles() {
     .job-meta { margin-top: 5px; color: var(--ink-soft); font-size: 11px; }
     .job-status-done { color: var(--success); background: var(--forest-wash); }
     .job-status-failed { color: var(--danger); background: var(--danger-wash); }
+    .job-status-cancelled { color: var(--ink-soft); background: var(--paper); }
     .job-status-pending, .job-status-running { color: var(--copper); background: var(--copper-wash); }
     .job-error { margin-top: 8px; color: var(--ink-soft); font-size: 12px; }
     .job-error summary { cursor: pointer; }
     .job-error code { display: block; margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
     .empty-state { display: grid; gap: 4px; padding: 16px 0; color: var(--ink-soft); font-size: 13px; }
     .empty-state strong { color: var(--ink); }
+    .repo-sheet { margin-top: 48px; border-top: 1px solid var(--line-strong); padding-top: 26px; }
+    .repo-sheet-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
+    .repo-sheet-heading p { max-width: 64ch; margin: 0; color: var(--ink-soft); }
+    .repo-count { color: var(--ink-soft); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+    .repo-list { border-top: 1px solid var(--line); }
+    .repo-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 24px;
+      padding: 15px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .repo-identity { min-width: 0; display: grid; gap: 3px; }
+    .repo-name { overflow: hidden; color: var(--forest); text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; text-underline-offset: 3px; }
+    .repo-meta { color: var(--ink-soft); font-size: 11px; }
+    .repo-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 16px; }
+    .switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
+    .switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .switch-track {
+      position: relative;
+      width: 34px;
+      height: 20px;
+      flex: 0 0 auto;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: #fffefb;
+      transition: background 160ms ease, border-color 160ms ease;
+    }
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--line-strong);
+      transition: transform 160ms ease, background 160ms ease;
+    }
+    .switch input:checked + .switch-track { border-color: var(--forest); background: var(--forest); }
+    .switch input:checked + .switch-track::after { transform: translateX(14px); background: white; }
+    .switch input:focus-visible + .switch-track { outline: 3px solid rgba(31, 75, 59, .35); outline-offset: 3px; }
+    .switch input:disabled + .switch-track { opacity: .4; }
+    .switch input:disabled ~ span:last-child { opacity: .5; }
+    .button-small { min-height: 32px; padding: 5px 11px; font-size: 12px; }
+    .repo-notice { margin-top: 18px; }
     .notice { margin-bottom: 22px; border: 1px solid var(--line-strong); border-radius: 9px; padding: 12px 14px; font-size: 13px; }
     .notice-success { color: var(--success); background: var(--forest-wash); border-color: #b9d0c0; }
     .notice-error { color: var(--danger); background: var(--danger-wash); border-color: #dfbbb6; }
@@ -696,6 +832,9 @@ function baseStyles() {
       .dashboard-grid { grid-template-columns: 1fr; gap: 36px; }
       .status-rail { grid-template-columns: 1fr 1fr; }
       .status-rail .rail-section:last-child { grid-column: 1 / -1; }
+      .repo-row { grid-template-columns: 1fr; gap: 12px; }
+      .repo-controls { justify-content: flex-start; }
+      .repo-sheet-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
     }
     @media (max-width: 720px) {
       .topbar { align-items: flex-start; padding-top: 16px; padding-bottom: 16px; }

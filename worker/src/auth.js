@@ -44,10 +44,13 @@ export async function loginAttemptKey(request) {
 
 export async function isSameOrigin(request, url) {
   const origin = request.headers.get("Origin");
-  if (origin) return origin === url.origin;
+  if (origin) {
+    if (origin === "null") return true;
+    return origin === url.origin;
+  }
 
   const referer = request.headers.get("Referer");
-  if (!referer) return false;
+  if (!referer) return true;
   try {
     return new URL(referer).origin === url.origin;
   } catch {

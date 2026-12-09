@@ -108,6 +108,14 @@
       "description": "The dominant ruled surface containing the complete runtime form.",
       "html": "<section class=\"ds-sheet\"><h2>Model configuration</h2><p>Update the provider endpoint, model, and review policy.</p></section>",
       "css": ".ds-sheet { padding: 28px; color: #20241f; background: #fbfaf5; border: 1px solid #d7d1c3; border-radius: 12px; box-shadow: 0 18px 50px rgba(40,34,22,.10); font: 15px/1.5 'Aptos', 'Segoe UI', sans-serif; } .ds-sheet h2 { margin: 0 0 6px; font-size: 1.08rem; letter-spacing: -.015em; } .ds-sheet p { max-width: 64ch; margin: 0; color: #5a6059; }"
+    },
+    {
+      "name": "Repository Policy Row",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "A ruled row with master and automatic review switches.",
+      "html": "<div class=\"ds-repo-row\"><div><a class=\"ds-repo-name\" href=\"#\">owner/repository</a><span class=\"ds-repo-meta\">Public · Updated 2026-12-09</span></div><div class=\"ds-repo-controls\"><label class=\"ds-switch\"><input type=\"checkbox\" checked><span class=\"ds-switch-track\"></span><span>Reviews enabled</span></label><button class=\"ds-save\">Save</button></div></div>",
+      "css": ".ds-repo-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 24px; padding: 15px 0; border-top: 1px solid #d7d1c3; border-bottom: 1px solid #d7d1c3; color: #20241f; font: 15px/1.5 'Aptos', 'Segoe UI', sans-serif; } .ds-repo-name { display: block; color: #1f4b3b; font-size: 13px; font-weight: 700; text-underline-offset: 3px; } .ds-repo-meta { color: #5a6059; font-size: 11px; } .ds-repo-controls { display: flex; align-items: center; gap: 16px; } .ds-switch { display: inline-flex; align-items: center; gap: 8px; color: #5a6059; font-size: 12px; } .ds-switch input { position: absolute; opacity: 0; } .ds-switch-track { width: 34px; height: 20px; border-radius: 999px; background: #1f4b3b; } .ds-save { min-height: 32px; border: 1px solid #1f4b3b; border-radius: 9px; padding: 5px 11px; color: #1f4b3b; background: transparent; font: 650 12px/1.5 'Aptos', 'Segoe UI', sans-serif; }"
     }
   ],
   "narrative": {
@@ -128,6 +136,11 @@
       {
         "name": "The Write-Only Key Rule",
         "body": "Provider credentials are never rendered back into the DOM or visible text.",
+        "section": "components"
+      },
+      {
+        "name": "The Two-Switch Rule",
+        "body": "Reviews-enabled is the master switch; automatic review can only be active while reviews are enabled.",
         "section": "components"
       }
     ],

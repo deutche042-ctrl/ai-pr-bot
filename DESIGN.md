@@ -230,6 +230,12 @@ Controls use gently curved 9px corners. The settings sheet uses a 12px corner. C
 - **Items:** Brand, live status, repository link, and sign-out.
 - **Mobile:** Items wrap into a vertical stack without changing hierarchy.
 
+### Repository Policy Rows
+
+- **Style:** A ruled list, not a card grid. Each row carries the repository name, visibility metadata, two switches, and one small save action.
+- **Switches:** Forest ground when active; neutral rule and near-white ground when off. The automatic-review switch is disabled while reviews are off.
+- **Rule:** The Two-Switch Rule. Reviews-enabled is the master switch; automatic review can only be active while reviews are enabled.
+
 ## Do's and Don'ts
 
 ### Do:

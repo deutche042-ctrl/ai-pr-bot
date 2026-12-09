@@ -18,12 +18,15 @@ import {
   isManualReviewCommand,
   isReviewerRequest,
   isWritePermission,
-  shouldAutoReview,
 } from "./triggers.js";
 import { handleAdminRequest } from "./admin.js";
-import { getPolicyConfig, getRuntimeConfig } from "./config.js";
+import { getRepoPolicy, getRuntimeConfig } from "./config.js";
+import {
+  ghFetch,
+  installationToken,
+  resolveInstallation,
+} from "./github.js";
 
-const GH = "https://api.github.com";
 const enc = new TextEncoder();
 
 const MAX_FINDINGS = 5;
@@ -117,6 +120,9 @@ async function handlePullRequest(payload, env, repo, installationId) {
   const pr = payload.pull_request;
   if (!pr || pr.draft) return new Response("ignored\n");
 
+  const policy = await getRepoPolicy(env, repo.full_name);
+  if (!policy.reviewEnabled) return new Response("review disabled for repo\n");
+
   const action = payload.action;
   if (action === "review_requested") {
     if (!isReviewerRequest(payload.requested_reviewer, env.GITHUB_APP_LOGIN)) {
@@ -134,8 +140,7 @@ async function handlePullRequest(payload, env, repo, installationId) {
     return new Response("ignored\n");
   }
 
-  const policy = await getPolicyConfig(env);
-  if (shouldAutoReview(policy.autoReviewRepos, repo.full_name)) {
+  if (policy.autoReview) {
     return queueReview(env, {
       repo: repo.full_name,
       installationId,
@@ -161,6 +166,11 @@ async function handleIssueComment(payload, env, repo, installationId) {
   if (comment.user?.type === "Bot") return new Response("ignored\n");
   if (!isManualReviewCommand(comment.body, env.GITHUB_APP_LOGIN)) {
     return new Response("ignored\n");
+  }
+
+  const policy = await getRepoPolicy(env, repo.full_name);
+  if (!policy.reviewEnabled) {
+    return new Response("review disabled for repo\n", { status: 403 });
   }
 
   const token = await installationToken(env, installationId);
@@ -268,76 +278,6 @@ async function verifySignature(raw, header, secret) {
   return diff === 0;
 }
 
-const b64url = (bytes) =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-
-async function appJwt(env) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const payload = b64url(
-    enc.encode(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID) }))
-  );
-  const key = await importPrivateKey(env.GITHUB_PRIVATE_KEY);
-  const sig = await crypto.subtle.sign(
-    { name: "RSASSA-PKCS1-v1_5" },
-    key,
-    enc.encode(`${header}.${payload}`)
-  );
-  return `${header}.${payload}.${b64url(sig)}`;
-}
-
-async function importPrivateKey(pem) {
-  const body = String(pem)
-    .replace(/-----BEGIN PRIVATE KEY-----/, "")
-    .replace(/-----END PRIVATE KEY-----/, "")
-    .replace(/\\n/g, "\n")
-    .replace(/\s+/g, "");
-  const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-  return crypto.subtle.importKey(
-    "pkcs8",
-    der,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-}
-
-async function resolveInstallation(env, repoFullName) {
-  const jwt = await appJwt(env);
-  const res = await fetch(`${GH}/repos/${repoFullName}/installation`, {
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "ai-pr-bot",
-    },
-  });
-  if (!res.ok) return 0;
-  const data = await res.json();
-  return data.id || 0;
-}
-
-async function installationToken(env, installationId) {
-  const jwt = await appJwt(env);
-  const res = await fetch(`${GH}/app/installations/${installationId}/access_tokens`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "ai-pr-bot",
-    },
-  });
-  if (!res.ok) {
-    throw new Error(`installation token failed: ${res.status} ${await res.text()}`);
-  }
-  const data = await res.json();
-  return data.token;
-}
-
 async function processJobs(env) {
   const { results } = await env.DB.prepare(
     `SELECT id, repo, installation_id, pr, head_sha FROM jobs
@@ -347,6 +287,16 @@ async function processJobs(env) {
     .all();
 
   for (const job of results || []) {
+    const policy = await getRepoPolicy(env, job.repo);
+    if (!policy.reviewEnabled) {
+      await env.DB.prepare(
+        `UPDATE jobs SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`
+      )
+        .bind(job.id)
+        .run();
+      continue;
+    }
+
     const claimed = await env.DB.prepare(
       `UPDATE jobs SET status = 'running', updated_at = datetime('now')
        WHERE id = ? AND status = 'pending'`
@@ -604,29 +554,6 @@ async function runReview(env, job) {
     raw: String(rawAnswer).slice(0, 900),
     judge: String(judgeRaw || "").slice(0, 400),
   });
-}
-
-async function ghFetch(token, path, init = {}) {
-  const res = await fetch(GH + path, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "Content-Type": "application/json",
-      "User-Agent": "ai-pr-bot",
-      ...(init.headers || {}),
-    },
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    const error = new Error(
-      `GitHub ${init.method || "GET"} ${path} -> ${res.status}: ${text.slice(0, 300)}`
-    );
-    error.status = res.status;
-    throw error;
-  }
-  return text ? JSON.parse(text) : null;
 }
 
 async function postReview(api, prNumber, headSha, body, comments) {

@@ -1,3 +1,6 @@
+import { listInstallationRepositories } from "./github.js";
+import { shouldAutoReview } from "./triggers.js";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -11,6 +14,48 @@ export async function getPolicyConfig(env) {
   return {
     autoReviewRepos: rows.get("auto_review_repos") ?? env.AUTO_REVIEW_REPOS ?? "",
   };
+}
+
+export async function getRepoPolicy(env, repoFullName) {
+  const repo = validateRepoName(repoFullName);
+  const row = await env.DB.prepare(
+    `SELECT review_enabled, auto_review FROM repo_settings WHERE repo = ?`
+  )
+    .bind(repo)
+    .first()
+    .catch(() => null);
+
+  if (row) {
+    return {
+      reviewEnabled: Boolean(row.review_enabled),
+      autoReview: Boolean(row.auto_review),
+    };
+  }
+
+  const globalPolicy = await getPolicyConfig(env);
+  return {
+    reviewEnabled: true,
+    autoReview: shouldAutoReview(globalPolicy.autoReviewRepos, repo),
+  };
+}
+
+export async function saveRepoPolicy(env, input) {
+  const repo = validateRepoName(input.repo);
+  const reviewEnabled = input.reviewEnabled === true || input.reviewEnabled === "1";
+  const autoReview = reviewEnabled && (input.autoReview === true || input.autoReview === "1");
+
+  await env.DB.prepare(
+    `INSERT INTO repo_settings (repo, review_enabled, auto_review, updated_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT (repo) DO UPDATE SET
+       review_enabled = excluded.review_enabled,
+       auto_review = excluded.auto_review,
+       updated_at = excluded.updated_at`
+  )
+    .bind(repo, reviewEnabled ? 1 : 0, autoReview ? 1 : 0)
+    .run();
+
+  return { repo, reviewEnabled, autoReview };
 }
 
 export async function getRuntimeConfig(env) {
@@ -31,7 +76,7 @@ export async function getAdminSnapshot(env) {
   const encryptedKey = rows.get("llm_api_key_enc") || "";
   const jobs = await env.DB.prepare(
     `SELECT id, repo, pr, status, attempts, last_error, updated_at
-     FROM jobs ORDER BY id DESC LIMIT 8`
+     FROM jobs ORDER BY id DESC LIMIT 5`
   )
     .all()
     .catch(() => ({ results: [] }));
@@ -46,6 +91,39 @@ export async function getAdminSnapshot(env) {
     (counts.results || []).map((row) => [row.status, Number(row.count)])
   );
 
+  const policies = await env.DB.prepare(
+    `SELECT repo, review_enabled, auto_review, updated_at FROM repo_settings`
+  )
+    .all()
+    .catch(() => ({ results: [] }));
+  const policyMap = new Map((policies.results || []).map((row) => [row.repo, row]));
+  const fallbackAutoReview = rows.get("auto_review_repos") ?? env.AUTO_REVIEW_REPOS ?? "";
+
+  let repositories = [];
+  let repositoryError = "";
+  try {
+    const connected = await listInstallationRepositories(env);
+    repositories = connected.map((repo) => {
+      const policy = policyMap.get(repo.fullName);
+      return {
+        ...repo,
+        reviewEnabled: policy ? Boolean(policy.review_enabled) : true,
+        autoReview: policy
+          ? Boolean(policy.auto_review)
+          : shouldAutoReview(fallbackAutoReview, repo.fullName),
+        policyUpdatedAt: policy?.updated_at || "",
+      };
+    });
+  } catch (error) {
+    repositoryError = error.message || "Could not load connected repositories.";
+  }
+
+  const repoSummary = {
+    total: repositories.length,
+    reviewsEnabled: repositories.filter((repo) => repo.reviewEnabled).length,
+    autoReview: repositories.filter((repo) => repo.autoReview).length,
+  };
+
   return {
     baseUrl: rows.get("llm_base_url") || env.LLM_BASE_URL || DEFAULT_BASE_URL,
     model: rows.get("llm_model") || env.LLM_MODEL || DEFAULT_MODEL,
@@ -55,6 +133,9 @@ export async function getAdminSnapshot(env) {
     apiKeyUpdatedAt: rows.get("llm_api_key_updated_at") || "",
     jobs: jobs.results || [],
     statusCounts,
+    repositories,
+    repositoryError,
+    repoSummary,
   };
 }
 
@@ -191,6 +272,14 @@ export function validateRepoList(value) {
     }
   }
   return [...new Set(repos)].join(", ");
+}
+
+export function validateRepoName(value) {
+  const repo = String(value || "").trim().toLowerCase();
+  if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(repo)) {
+    throw new Error("Invalid repository name.");
+  }
+  return repo;
 }
 
 async function readSettingRows(env) {

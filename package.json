@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check worker/src/index.js && node --check worker/src/triggers.js && node --check worker/src/config.js && node --check worker/src/auth.js && node --check worker/src/admin.js",
+    "check": "node --check worker/src/index.js && node --check worker/src/triggers.js && node --check worker/src/config.js && node --check worker/src/auth.js && node --check worker/src/admin.js && node --check worker/src/github.js",
     "test": "node --test worker/test/*.test.mjs",
     "deploy": "wrangler deploy --keep-vars"
   },

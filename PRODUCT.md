@@ -25,7 +25,8 @@ The product runs as a Cloudflare Worker with a D1 queue and cron consumer. It is
 ## Capabilities and Constraints
 
 - Password-protected admin dashboard served from the Worker root.
-- Editable LLM base URL, model ID, reasoning effort, and auto-review repository allowlist.
+- Editable LLM base URL, model ID, and reasoning effort.
+- Connected GitHub repositories are listed with per-repository controls for disabling reviews entirely or enabling automatic review of new pull requests.
 - API key can be replaced from the dashboard but must never be displayed back.
 - Provider connection test with model, latency, and error reporting.
 - Recent review jobs and current review policy are visible.

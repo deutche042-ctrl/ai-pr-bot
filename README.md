@@ -24,9 +24,11 @@ https://ai-pr-bot.deutche042.workers.dev
 
 The password-protected dashboard can:
 
-- change the LLM base URL, model ID, reasoning effort, and auto-review allowlist;
+- change the LLM base URL, model ID, and reasoning effort;
 - replace the provider API key without ever displaying the current key;
 - test the provider connection and report model latency or the provider error;
+- list every repository connected through the GitHub App;
+- disable reviews entirely for a repository, or enable automatic review only for selected repositories;
 - show current review policy, queue counts, and recent review jobs.
 
 The dashboard password and session/encryption secrets are Cloudflare secrets, not repository files. Login sessions are HttpOnly, Secure, SameSite cookies and expire after one hour. Failed logins are rate-limited in D1.
@@ -71,6 +73,7 @@ npm install
 npm run check
 npm test
 npx wrangler d1 execute ai-pr-bot --remote --file worker/migrations/0002_admin.sql
+npx wrangler d1 execute ai-pr-bot --remote --file worker/migrations/0003_repo_policies.sql
 npx wrangler deploy --keep-vars
 ```
 
